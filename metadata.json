@@ -1,0 +1,8 @@
+{
+  "name": "SkillSwap Student Platform",
+  "description": "A modern, gamified student skill exchange platform where learners become mentors. Features intelligent matching, a vibrant marketplace, and progress tracking.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
