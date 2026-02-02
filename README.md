@@ -2,7 +2,6 @@
 
 **SkillSwap** is a modern, student-centric skill exchange platform where knowledge is the primary currency. It gamifies the learning experience, allowing students to mentor each other, track progress, and earn rewards while building a vibrant community of learners.
 
-![SkillSwap Dashboard](https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6)
 
 ## ✨ Key Features
 
