@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { User } from '../types';
 import { getIntelligentMatches } from '../services/gemini';
-import { MOCK_OTHER_USERS } from '../constants';
+import { getUsers, createSwap } from '../services/api';
 
 interface MatchSwapProps {
   user: User;
@@ -12,36 +12,79 @@ const MatchSwap: React.FC<MatchSwapProps> = ({ user }) => {
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [matchingStep, setMatchingStep] = useState(0);
+  const [otherUsers, setOtherUsers] = useState<User[]>([]);
+  const [proposingTo, setProposingTo] = useState<string | null>(null);
+  const [toast, setToast] = useState('');
+
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        const users = await getUsers();
+        setOtherUsers(users.map((u: any) => ({ ...u, id: u._id || u.id })));
+      } catch (err) {
+        console.error('Failed to load users for matching:', err);
+      }
+    };
+    fetchUsers();
+  }, []);
 
   const startMagicMatch = async () => {
     setLoading(true);
     setMatches([]);
     setMatchingStep(0);
     
-    // Simulate thinking steps
     const steps = ["Analyzing your skills...", "Scanning student pool...", "Calculating synergy...", "Finalizing matches..."];
     for (let i = 0; i < steps.length; i++) {
-        setMatchingStep(i);
-        await new Promise(r => setTimeout(r, 1000));
+      setMatchingStep(i);
+      await new Promise(r => setTimeout(r, 1000));
     }
 
-    const aiMatches = await getIntelligentMatches(user, MOCK_OTHER_USERS);
+    const pool = otherUsers.length > 0 ? otherUsers : [];
+    const aiMatches = await getIntelligentMatches(user, pool);
     setMatches(aiMatches);
     setLoading(false);
   };
 
+  const handleSendProposal = async (matchedUser: User) => {
+    if (!user.skillsOffered[0] || !matchedUser.skillsOffered[0]) return;
+    setProposingTo(matchedUser.id);
+    try {
+      await createSwap({
+        targetId: matchedUser.id,
+        skillOffered: user.skillsOffered[0],
+        skillWanted: matchedUser.skillsOffered[0],
+        message: `Hey ${matchedUser.name}! Our AI matched us — I'd love to swap skills!`,
+      });
+      setToast(`Proposal sent to ${matchedUser.name}! 🎉`);
+    } catch (err: any) {
+      setToast(err.message || 'Failed to send proposal.');
+    } finally {
+      setProposingTo(null);
+      setTimeout(() => setToast(''), 3000);
+    }
+  };
+
   return (
     <div className="space-y-12 pb-12">
+      {toast && (
+        <div className="fixed top-6 right-6 z-50 bg-indigo-600 text-white px-6 py-3 rounded-2xl shadow-2xl font-semibold text-sm animate-in slide-in-from-right">
+          {toast}
+        </div>
+      )}
+
       <div className="text-center max-w-2xl mx-auto space-y-4">
-        <h2 className="text-4xl font-black text-slate-800 tracking-tight leading-tight">
+        <h2 className="text-4xl font-black text-slate-800 dark:text-white tracking-tight leading-tight">
           Find Your Perfect <span className="gradient-text">Skill Partner</span>
         </h2>
         <p className="text-slate-500 text-lg">
           Our AI analyzes your expertise and learning goals to suggest the most mutually beneficial swaps in the community.
         </p>
+        {otherUsers.length === 0 && !loading && (
+          <p className="text-sm text-amber-500 font-semibold">⚠️ No other users registered yet. Invite friends to get matches!</p>
+        )}
         <button 
           onClick={startMagicMatch}
-          disabled={loading}
+          disabled={loading || otherUsers.length === 0}
           className="mt-6 gradient-bg text-white px-10 py-4 rounded-full font-black text-lg shadow-2xl shadow-indigo-200 hover:scale-105 active:scale-95 transition-all disabled:opacity-50 flex items-center mx-auto"
         >
           {loading ? (
@@ -76,7 +119,7 @@ const MatchSwap: React.FC<MatchSwapProps> = ({ user }) => {
       {!loading && matches.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 animate-in zoom-in-95 duration-500">
           {matches.map((match: any, idx: number) => {
-            const matchedUser = MOCK_OTHER_USERS.find(u => u.id === match.targetUserId);
+            const matchedUser = otherUsers.find(u => u.id === match.targetUserId);
             if (!matchedUser) return null;
 
             return (
@@ -90,19 +133,19 @@ const MatchSwap: React.FC<MatchSwapProps> = ({ user }) => {
                 <div className="flex flex-col items-center text-center space-y-4 mb-8">
                   <img src={matchedUser.avatar} className="w-24 h-24 rounded-[2rem] shadow-xl shadow-indigo-100" alt={matchedUser.name} />
                   <div>
-                    <h3 className="text-xl font-bold text-slate-800">{matchedUser.name}</h3>
+                    <h3 className="text-xl font-bold text-slate-800 dark:text-white">{matchedUser.name}</h3>
                     <p className="text-sm text-slate-400 font-medium">Lv. {matchedUser.level} Mentor</p>
                   </div>
                 </div>
 
-                <div className="space-y-4 bg-slate-50/50 p-6 rounded-3xl mb-8">
+                <div className="space-y-4 bg-slate-50/50 dark:bg-slate-800/50 p-6 rounded-3xl mb-8">
                   <div className="flex items-start space-x-3">
                     <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center shrink-0 mt-0.5">
                       <svg className="w-3 h-3 text-indigo-600" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
                     </div>
                     <div className="text-left">
                       <p className="text-xs font-bold text-slate-400 uppercase tracking-wider leading-none mb-1">Expertise</p>
-                      <p className="text-sm text-slate-700 font-semibold">{matchedUser.skillsOffered[0].name}</p>
+                      <p className="text-sm text-slate-700 dark:text-slate-300 font-semibold">{matchedUser.skillsOffered[0]?.name}</p>
                     </div>
                   </div>
                   <div className="flex items-start space-x-3">
@@ -111,7 +154,7 @@ const MatchSwap: React.FC<MatchSwapProps> = ({ user }) => {
                     </div>
                     <div className="text-left">
                       <p className="text-xs font-bold text-slate-400 uppercase tracking-wider leading-none mb-1">Learning Need</p>
-                      <p className="text-sm text-slate-700 font-semibold">{matchedUser.skillsWanted[0].name}</p>
+                      <p className="text-sm text-slate-700 dark:text-slate-300 font-semibold">{matchedUser.skillsWanted[0]?.name}</p>
                     </div>
                   </div>
                 </div>
@@ -122,8 +165,12 @@ const MatchSwap: React.FC<MatchSwapProps> = ({ user }) => {
                    </p>
                 </div>
 
-                <button className="w-full bg-white border-2 border-slate-100 text-slate-800 py-4 rounded-[1.5rem] font-black hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all shadow-sm">
-                  Send Swap Proposal
+                <button 
+                  onClick={() => handleSendProposal(matchedUser)}
+                  disabled={proposingTo === matchedUser.id}
+                  className="w-full bg-white dark:bg-slate-700 border-2 border-slate-100 dark:border-slate-600 text-slate-800 dark:text-white py-4 rounded-[1.5rem] font-black hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all shadow-sm disabled:opacity-60"
+                >
+                  {proposingTo === matchedUser.id ? 'Sending...' : 'Send Swap Proposal'}
                 </button>
               </div>
             );
@@ -132,11 +179,11 @@ const MatchSwap: React.FC<MatchSwapProps> = ({ user }) => {
       )}
 
       {!loading && matches.length === 0 && (
-        <div className="bg-white rounded-[3rem] p-16 text-center border border-slate-100 max-w-3xl mx-auto">
-          <div className="w-24 h-24 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-6">
+        <div className="bg-white dark:bg-slate-800 rounded-[3rem] p-16 text-center border border-slate-100 dark:border-slate-700 max-w-3xl mx-auto">
+          <div className="w-24 h-24 bg-indigo-50 dark:bg-indigo-900/30 rounded-full flex items-center justify-center mx-auto mb-6">
             <span className="text-4xl">✨</span>
           </div>
-          <h3 className="text-2xl font-bold text-slate-800 mb-2">Ready to find your match?</h3>
+          <h3 className="text-2xl font-bold text-slate-800 dark:text-white mb-2">Ready to find your match?</h3>
           <p className="text-slate-500 mb-8">Click the button above and let our intelligence do the heavy lifting.</p>
           <div className="flex justify-center space-x-2">
             {[1, 2, 3, 4, 5].map(i => <div key={i} className="w-2 h-2 rounded-full bg-indigo-200"></div>)}

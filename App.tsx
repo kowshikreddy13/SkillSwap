@@ -12,6 +12,7 @@ import Profile from './pages/Profile';
 import Community from './pages/Community';
 import LearningHub from './pages/LearningHub';
 import Auth from './pages/Auth';
+import { getToken, clearToken, getMe } from './services/api';
 
 const App: React.FC = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -19,6 +20,25 @@ const App: React.FC = () => {
   const [user, setUser] = useState<User>(MOCK_USER);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  const [authLoading, setAuthLoading] = useState(true);
+
+  // On app start, check if a valid token exists and auto-login
+  useEffect(() => {
+    const autoLogin = async () => {
+      const token = getToken();
+      if (token) {
+        try {
+          const me = await getMe();
+          setUser({ ...me, id: me._id || me.id });
+          setIsLoggedIn(true);
+        } catch {
+          clearToken();
+        }
+      }
+      setAuthLoading(false);
+    };
+    autoLogin();
+  }, []);
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -31,8 +51,30 @@ const App: React.FC = () => {
 
   const toggleTheme = () => setTheme(prev => prev === 'light' ? 'dark' : 'light');
 
+  const handleLogin = (loggedInUser: User) => {
+    setUser(loggedInUser);
+    setIsLoggedIn(true);
+  };
+
+  const handleLogout = () => {
+    clearToken();
+    setIsLoggedIn(false);
+    setUser(MOCK_USER);
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-950">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+          <p className="text-slate-400 font-semibold text-sm">Connecting to SkillSwap...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!isLoggedIn) {
-    return <Auth onLogin={() => setIsLoggedIn(true)} />;
+    return <Auth onLogin={handleLogin} />;
   }
 
   const renderView = () => {
@@ -46,7 +88,7 @@ const App: React.FC = () => {
       case AppView.CHAT:
         return <Chat user={user} />;
       case AppView.PROFILE:
-        return <Profile user={user} />;
+        return <Profile user={user} onUserUpdate={setUser} />;
       case AppView.COMMUNITY:
         return <Community />;
       case AppView.LEARNING_HUB:
@@ -66,7 +108,7 @@ const App: React.FC = () => {
           isOpen={isSidebarOpen} 
           setIsOpen={setIsSidebarOpen}
           user={user}
-          onLogout={() => setIsLoggedIn(false)}
+          onLogout={handleLogout}
         />
       </div>
 
