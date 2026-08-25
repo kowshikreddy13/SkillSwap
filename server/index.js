@@ -28,16 +28,30 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected' });
 });
 
+// Start Server with EADDRINUSE fallback handling
+const startServer = (port) => {
+  const server = app.listen(port, () => {
+    console.log(`🚀 SkillSwap server running on http://localhost:${port}`);
+  });
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.log(`⚠️ Port ${port} is currently busy. Trying port ${port + 1}...`);
+      startServer(port + 1);
+    } else {
+      console.error('❌ Server error:', err);
+    }
+  });
+};
+
 // Connect to MongoDB
-const PORT = process.env.PORT || 5000;
+const DEFAULT_PORT = parseInt(process.env.PORT || '5000', 10);
 
 mongoose
   .connect(process.env.MONGODB_URI)
   .then(() => {
     console.log('✅ MongoDB Atlas connected successfully');
-    app.listen(PORT, () => {
-      console.log(`🚀 SkillSwap server running on http://localhost:${PORT}`);
-    });
+    startServer(DEFAULT_PORT);
   })
   .catch((err) => {
     console.error('❌ MongoDB connection error:', err.message);
